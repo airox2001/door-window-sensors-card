@@ -132,7 +132,7 @@ entities:
 - Layout: the card adapts to its width; it works in a narrow phone column and in a wide panel
 - Works with [card-mod](https://github.com/thomasloven/lovelace-card-mod): your styles are kept when the card redraws
 - Rows, the emblem and the alarm strip can be reached with the keyboard (Tab, then Enter or Space). With *Reduce motion* turned on in the system, the animations stop
-- Some styles load their fonts (Orbitron, Rajdhani, Righteous) from Google Fonts; if the font cannot load, a system font is used instead
+- The fonts (Orbitron, Rajdhani and Righteous) are built into the card: it works offline, see [Fonts](#fonts)
 - There is no visual editor: options are set in YAML
 - Older name: before this repository the card was called `sensori-porta-card`. That element name is still registered as an alias, so `type: custom:sensori-porta-card` keeps working
 
@@ -179,6 +179,11 @@ auto:
 - Il vecchio nome `sensori-porta-card` funziona ancora come alias: le plance esistenti non si rompono
 - Tutte le opzioni sono nelle tabelle più sopra
 
+## Fonts
+
+The card works fully offline: it makes no request to Google Fonts or any other server.
+The Orbitron, Rajdhani and Righteous fonts (latin subset) are embedded in `door-window-sensors-card.js`. They are licensed under the SIL Open Font License 1.1, see [OFL.txt](OFL.txt).
+
 ## License
 
-MIT
+MIT (code), see [LICENSE](LICENSE). The embedded fonts: SIL Open Font License 1.1, see [OFL.txt](OFL.txt).
