@@ -37,10 +37,10 @@ When the alarm is armed and a sensor included in it opens, the row and the alarm
 
 ## Installation
 
-**Home Assistant Marketplace (2026.11 and newer):** Settings → Marketplace, search for *Door & Window Sensors Card* and install it.
-If it is not in the catalog yet, use **Add from link** with `https://github.com/airox2001/door-window-sensors-card` (type: Dashboard).
+Search for **Door & Window Sensors Card** in HACS / Marketplace and install it:
 
-**HACS (2026.10 and older):** HACS → ⋮ → Custom repositories → `https://github.com/airox2001/door-window-sensors-card`, category **Dashboard**, then install *Door & Window Sensors Card*.
+- **Home Assistant 2026.11 and newer:** Settings → Marketplace, search for *Door & Window Sensors Card*, install it.
+- **HACS (Home Assistant 2026.10 and older):** HACS → search for *Door & Window Sensors Card*, download it.
 
 **Manual:** copy `door-window-sensors-card.js` to `/config/www/` and add the resource `/local/door-window-sensors-card.js` (type: JavaScript module) in Settings → Dashboards → Resources.
 
@@ -76,8 +76,22 @@ Each item of `entities` is an entity id, or an object:
 | `entity` | required | A `binary_sensor` (`on` or `open` is open, `off` or `closed` is closed) |
 | `name` | from the friendly name | Name shown on the row |
 | `type` | guessed | `door`, `window` or `french` (a French window / patio door). Guessed from the name, then from the device class |
-| `battery` | found by itself | The battery entity, or `false` for none. By default the card looks for a battery sensor on the same device, then for `sensor.<name>_battery` |
+| `battery` | found by itself | The battery entity (a `sensor` in `%`, or a `binary_sensor` with the device class `battery`), or `false` for none. See *Battery* below |
 | `alarm_switch` | from `include_prefix` | The switch that says whether this sensor is in the alarm, or `false` for none |
+
+### Battery
+
+When you do not set `battery`, the card looks for it by itself and accepts only an entity that really is a battery level:
+
+1. on the same device as the contact sensor, a `sensor` with the unit `%` whose id contains *battery* or whose device class is `battery`;
+2. otherwise, on the same device, a `binary_sensor` with the device class `battery` (shown as *OK* or *!* for low);
+3. otherwise `sensor.<name>_battery` or `sensor.<name>_batteria`, only if its unit is `%`;
+4. otherwise no battery gauge.
+
+A sensor with another unit, such as `sensor.front_door_battery_voltage` in V, is never used as a percentage.
+If you set `battery` to a sensor whose unit is not `%`, the gauge shows a dash. Below `battery_low` the battery turns red and counts as low.
+
+If an entity in your `entities` list does not exist (a typo, a renamed entity), its row shows the entity id and *Entity not found*.
 
 ### Auto-discovery
 
@@ -149,9 +163,8 @@ Trova i sensori da sola e ha quattro stili: futuristico, industriale, sport, ret
 
 ![Door & Window Sensors Card con le scritte in italiano](images/italiano.png)
 
-**Installazione:** Impostazioni → Marketplace, cerca *Door & Window Sensors Card* e installala.
-Se non c'è ancora, aggiungila da link (**Add from link**) con `https://github.com/airox2001/door-window-sensors-card` (tipo: Dashboard).
-Con HACS (Home Assistant 2026.10 e precedenti): HACS → ⋮ → Repository personalizzati, stesso link, categoria **Dashboard**.
+**Installazione:** cerca **Door & Window Sensors Card** in HACS / Marketplace e installala
+(Home Assistant 2026.11 e successivi: Impostazioni → Marketplace; Home Assistant 2026.10 e precedenti: HACS → cerca → scarica).
 
 **Configurazione:** Aggiungi scheda → Manuale. La versione minima trova da sola tutte le porte e le finestre:
 
@@ -176,6 +189,8 @@ auto:
 - La lingua predefinita è l'italiano; con `lang: en` le scritte diventano in inglese
 - Un sensore aperto mentre l'allarme è inserito diventa **rosso** con un **!**
 - La scheda **mostra soltanto**: non inserisce né disinserisce l'allarme e non fa suonare nulla
+- La batteria la trova da sola sullo stesso dispositivo: un `sensor` in `%` (id con *battery* o device class `battery`), altrimenti un `binary_sensor` con device class `battery` (OK / scarica), altrimenti `sensor.<nome>_battery` o `_batteria` solo se in `%`; un sensore di tensione (V) non viene mai preso per una percentuale. Con `battery: false` niente batteria
+- Se un'entità della lista non esiste, la sua riga mostra l'id e *Entità non trovata*
 - Il vecchio nome `sensori-porta-card` funziona ancora come alias: le plance esistenti non si rompono
 - Tutte le opzioni sono nelle tabelle più sopra
 

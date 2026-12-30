@@ -1,7 +1,7 @@
 /* Door & Window Sensors Card - door and window contacts with animated doors and windows that swing open,
  * alarm shields and batteries. Styles: futuristic, industrial, sport, retro. auto: true picks up newly paired sensors.
  * Before this repository the card was called sensori-porta-card. That element name is still registered as an alias. */
-const SPC_VERSION = "1.0.1";
+const SPC_VERSION = "1.0.2";
 // Fonts embedded in the file (no network request): Orbitron (variable, 400-900), Rajdhani 500/700 and Righteous 400, latin subset, woff2 as served by Google Fonts.
 // Orbitron: Copyright 2018 The Orbitron Project Authors (https://github.com/theleagueof/orbitron), Reserved Font Name "Orbitron".
 // Rajdhani: Copyright (c) 2014, Indian Type Foundry. Righteous: Copyright (c) 2011 by Brian J. Bonislawsky DBA Astigmatic (AOETI), Reserved Font Name "Righteous".
@@ -19,12 +19,12 @@ const SPC_T = {
     allU:'Sensori non disponibili',chk:'Controlla batterie e rete',none:'Nessun sensore trovato',noneS:'Aggiungi entities oppure auto: true',
     O:'Aperta',C:'Chiusa',U:'Non disponibile',arm:'Allarme inserito',dis:'Allarme disinserito',trg:'Allarme in corso',alU:'Allarme non disponibile',
     inc:'nell\'allarme',incT:'Incluso nell\'allarme',lb1:'batteria scarica',lbN:'batterie scariche',bat:'Batteria',ago:'Ultimo cambio',now:'adesso',d:'g',
-    open:'APERTE',closed:'CHIUSO'},
+    open:'APERTE',closed:'CHIUSO',nf:'Entità non trovata'},
   en:{title:'Door sensors',all:'All closed',o1:'open',oN:'open',cN:'closed',s1:'sensor',sN:'sensors',u1:'unavailable',uN:'unavailable',
     allU:'Sensors unavailable',chk:'Check batteries and network',none:'No sensors found',noneS:'Add entities or auto: true',
     O:'Open',C:'Closed',U:'Unavailable',arm:'Alarm armed',dis:'Alarm disarmed',trg:'Alarm triggered',alU:'Alarm unavailable',
     inc:'in the alarm',incT:'Included in the alarm',lb1:'low battery',lbN:'low batteries',bat:'Battery',ago:'Last change',now:'now',d:'d',
-    open:'OPEN',closed:'CLOSED'}
+    open:'OPEN',closed:'CLOSED',nf:'Entity not found'}
 };
 
 /* Card look per style (same family values as shutter-card / water-leak-card) */
@@ -50,6 +50,10 @@ const SPC_S = {
     bd:'3px solid #c9ccd1',r:'22px',sh:'0 10px 26px #3d2b1f4d,0 2px 6px #3d2b1f26,inset 0 0 0 1px #ffffffb0'}
 };
 
+const spOwn=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+/* battery lookup (by unit and device class, never by the id alone): a sensor in %, or a binary_sensor with device_class battery (low yes/no) */
+const spBatS=st=>!!st&&(st.attributes||{}).unit_of_measurement==='%';
+const spBatB=st=>!!st&&(st.attributes||{}).device_class==='battery';
 const spEsc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 const spP2=n=>String(n).padStart(2,'0');
 const spAgo=(ms,T)=>{ const s=Math.max(0,Math.floor(ms/1e3)),m=Math.floor(s/60),h=Math.floor(m/60),d=Math.floor(h/24);
@@ -315,11 +319,12 @@ class SensoriPortaCard extends HTMLElement {
   _bat(o){
     if(o.battery===false) return null; const h=this._h,S=h.states; let id=o.battery;
     if(!id){ const r=h.entities&&h.entities[o.entity];
-      if(r&&r.device_id){ const l=((this._devBat()||{})[r.device_id])||[]; id=l.find(x=>S[x]&&(S[x].attributes||{}).unit_of_measurement==='%')||l[0]; }
-      if(!id){ const ob=o.entity.split('.')[1]||'',b=ob.replace(SPC_SUF,''); id=[`sensor.${ob}_battery`,`sensor.${b}_battery`,`sensor.${b}_batteria`].find(x=>S[x]); } }
+      if(r&&r.device_id){ const l=((this._devBat()||{})[r.device_id])||[]; id=l.find(x=>x.startsWith('sensor.')&&spBatS(S[x]))||l.find(x=>x.startsWith('binary_sensor.')&&spBatB(S[x])); }
+      if(!id){ const ob=o.entity.split('.')[1]||'',b=ob.replace(SPC_SUF,''); id=[`sensor.${ob}_battery`,`sensor.${b}_battery`,`sensor.${b}_batteria`].find(x=>spBatS(S[x])); } }
     if(!id) return null; const st=S[id]; if(!st) return {v:null};
     const v=String(st.state).toLowerCase(),n=parseFloat(v);
-    if(isFinite(n)) return {v:Math.round(n),lo:n<this.c.battery_low};
+    const u=(st.attributes||{}).unit_of_measurement;
+    if(isFinite(n)) return u!=null&&u!=='%'?{v:null}:{v:Math.round(n),lo:n<this.c.battery_low};
     if(id.startsWith('binary_sensor.')) return v==='on'?{v:null,lo:true}:v==='off'?{v:null,ok:true}:{v:null};
     return {v:null,lo:['low','critical','empty'].includes(v)};
   }
@@ -330,12 +335,12 @@ class SensoriPortaCard extends HTMLElement {
     const v=String(st.state); if(v==='unavailable'||v==='unknown') return {u:1,id};
     return {a:v==='on'||v.startsWith('armed')||v==='triggered'||v==='pending'||v==='arming',tr:v==='triggered',id}; }
   _rows(){
-    const S=this._h.states,al=this._alarm(),armed=!!(al&&al.a);
+    const S=this._h.states,al=this._alarm(),armed=!!(al&&al.a),TY={d:'d',w:'w',f:'f',door:'d',porta:'d',window:'w',finestra:'w',french:'f',portafinestra:'f'};
     const R=this._list().map((o,i)=>{ const st=S[o.entity],v=st?String(st.state).toLowerCase():'',k=v==='on'||v==='open'?'o':v==='off'||v==='closed'?'c':'u';
-      const n=o.name!=null&&o.name!==''?String(o.name):o._n||spName(st,o.entity),dc=st&&st.attributes?st.attributes.device_class:'';
-      const ty={d:'d',w:'w',f:'f',door:'d',porta:'d',window:'w',finestra:'w',french:'f',portafinestra:'f'}[String(o.type||'').toLowerCase()]||spKind(n,o.entity,dc);
+      const n=!st?o.entity:o.name!=null&&o.name!==''?String(o.name):o._n||spName(st,o.entity),dc=st&&st.attributes?st.attributes.device_class:'';
+      const tk=String(o.type||'').toLowerCase(),ty=spOwn(TY,tk)?TY[tk]:spKind(n,o.entity,dc);
       const t=st?Date.parse(st.last_changed):NaN,inc=this._inc(o);
-      return {e:o.entity,n,ty,k,t:isFinite(t)?t:null,b:this._bat(o),inc,al:k==='o'&&armed&&inc!==0,i}; });
+      return {e:o.entity,n,ty,k,nf:!st,t:isFinite(t)?t:null,b:this._bat(o),inc,al:k==='o'&&armed&&inc!==0,i}; });
     const s=this.c.sort,rk={a:0,o:1,u:2,c:3};
     if(s==='name') R.sort((a,b)=>a.n.localeCompare(b.n,'it')); else if(s!=='config'&&s!=='none') R.sort((a,b)=>(rk[a.al?'a':a.k]-rk[b.al?'a':b.k])||a.i-b.i);
     return {R,al};
@@ -348,25 +353,25 @@ class SensoriPortaCard extends HTMLElement {
   /* ---- view ---- */
   _render(){
     const h=this._h,c=this.c; if(!h||!c) return;
-    const T=SPC_T[c.lang]||SPC_T.it,{R,al}=this._rows(); this._n=R.length;
+    const T=spOwn(SPC_T,c.lang)?SPC_T[c.lang]:SPC_T.it,{R,al}=this._rows(); this._n=R.length;
     const O=R.filter(r=>r.k==='o'),A=R.filter(r=>r.al),U=R.filter(r=>r.k==='u');
     const lv=!R.length?'none':A.length?'al':O.length?'op':U.length===R.length?'off':'ok';
     const title=c.title!=null&&c.title!==''?String(c.title):c.name!=null&&c.name!==''?String(c.name):T.title;
-    const k=JSON.stringify([c.style,c.lang,c.columns,title,lv,al&&[al.a,al.u,al.tr],R.map(r=>[r.e,r.n,r.ty,r.k,r.t,r.inc,r.al,r.b&&[r.b.v,r.b.lo,r.b.ok]])]);
+    const k=JSON.stringify([c.style,c.lang,c.columns,title,lv,al&&[al.a,al.u,al.tr],R.map(r=>[r.e,r.n,r.ty,r.k,r.nf,r.t,r.inc,r.al,r.b&&[r.b.v,r.b.lo,r.b.ok]])]);
     if(k!==this._k){ const an={},first=this._k==null;
       R.forEach(r=>{ const p=this._pv[r.e]; if(!first&&p==='c'&&r.k==='o') an[r.e]='sw'; else if(!first&&p==='o'&&r.k==='c') an[r.e]='cl'; });
       this._pv={}; R.forEach(r=>{ this._pv[r.e]=r.k; }); this._k=k; this._paint(R,O,U,A,al,lv,title,T,an); }
     this._ago();
   }
-  _ago(){ const sr=this.shadowRoot; if(!sr||!this.c) return; const T=SPC_T[this.c.lang]||SPC_T.it,now=Date.now();
+  _ago(){ const sr=this.shadowRoot; if(!sr||!this.c) return; const T=spOwn(SPC_T,this.c.lang)?SPC_T[this.c.lang]:SPC_T.it,now=Date.now();
     sr.querySelectorAll('[data-t]').forEach(x=>{ const v=spAgo(now-Number(x.dataset.t),T); if(x.lastChild&&x.lastChild.nodeType===3){ if(x.lastChild.data!==v) x.lastChild.data=v; } else x.append(v); }); }
   _paint(R,O,U,A,al,lv,title,T,an){
-    const c=this.c,st=SPC_S[c.style]?c.style:'futuristic',S=SPC_S[st];
+    const c=this.c,st=spOwn(SPC_S,c.style)?c.style:'futuristic',S=SPC_S[st];
     const col={ok:S.ok,op:S.op,al:S.al,off:S.off,none:S.off}[lv],fil={ok:S.okf,op:S.opf,al:S.alf,off:S.offf,none:S.offf}[lv];
     const armed=!!(al&&al.a),inc=R.filter(r=>r.inc===1).length,lb=R.filter(r=>r.b&&r.b.lo);
     let hl,hn='';
     if(lv==='none'){ hl=T.none; hn=T.noneS; }
-    else if(lv==='off'){ hl=T.allU; hn=T.chk; }
+    else if(lv==='off'){ const nf=R.filter(r=>r.nf); if(nf.length===R.length){ hl=T.nf; hn=nf.map(r=>spEsc(r.e)).join(', '); } else { hl=T.allU; hn=T.chk; } }
     else if(O.length){ hl=`${O.length} ${O.length>1?T.oN:T.o1}`; hn=O.map(r=>spEsc(r.n)).join(', '); }
     else hl=T.all;
     const sb=[];
@@ -384,7 +389,7 @@ class SensoriPortaCard extends HTMLElement {
       strip=`<div class="as${armed?' on':''}" style="--ac:${ac}" data-e="${spEsc(al.id)}" role="button" tabindex="0"><span class="ai">${SPC_AI[st](armed,ac)}</span><b>${lab}${A.length?` · ${A.length} ${A.length>1?T.oN:T.o1}`:''}</b>${inc?`<span class="ac">${this._sh(st,S,armed,armed?ac:S.dim,'')}${inc} ${T.inc}</span>`:''}</div>`; }
     const cols=parseInt(c.columns,10),fx=cols>=1&&cols<=4;
     const rows=R.map(r=>{ const kc=r.al?S.al:r.k==='o'?S.op:r.k==='c'?S.ok:S.off,kf=r.al?S.alf:r.k==='o'?S.opf:r.k==='c'?S.okf:S.offf;
-      const ch=r.k==='o'?T.O:r.k==='c'?T.C:T.U;
+      const ch=r.nf?T.nf:r.k==='o'?T.O:r.k==='c'?T.C:T.U;
       const ic=`<div class="ic ${r.ty} ${r.k}${an[r.e]?' '+an[r.e]:''}" aria-hidden="true"><i class="gp"></i><i class="fr"></i><i class="sl"></i><i class="lf a"><b></b></i>${r.ty!=='d'?'<i class="lf b"><b></b></i>':''}${r.al?'<i class="bd">!</i>':r.k==='u'?`<i class="bd u">${SPC_OFF}</i>`:''}</div>`;
       const ag=r.t!=null?`<span class="ag" title="${T.ago}" data-t="${r.t}">${SPC_CLK}</span>`:'';
       return `<div class="r ${r.k}${r.al?' al':''}" style="--k:${kc};--kf:${kf}" data-e="${spEsc(r.e)}" role="button" tabindex="0" aria-label="${spEsc(r.n)}: ${ch}">${ic}<div class="rt"><div class="rn">${spEsc(r.n)}</div><div class="rm"><span class="ch">${ch}</span>${ag}${r.b?this._batH(r.b,T):''}</div></div>${r.inc===1?`<span class="sd" title="${T.incT}">${this._sh(st,S,armed,r.al?S.al:armed?S.arm:'',r.al?'al':'')}</span>`:''}</div>`; }).join('');
